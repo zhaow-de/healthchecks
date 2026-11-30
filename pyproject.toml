@@ -28,7 +28,7 @@ uwsgi = ["uwsgi"]
 [dependency-groups]
 # Installed by default by "uv sync" and "uv run".
 dev = [
-    "markdown==3.11.3",
+    "markdown==3.11.4",
     "pre-commit==4.7.0",
     "pygments==2.21.0",
     "pytest==9.2.0",
