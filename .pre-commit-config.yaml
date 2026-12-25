@@ -79,7 +79,7 @@ repos:
   # fixed in the script; a `# shellcheck disable=` stays only on the one line it is wrong for, with the
   # reason beside it.
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
         types: [shell]
