@@ -136,6 +136,10 @@ def _prepare(
     _stub(bin_ / "gh", gh + ("echo 'HTTP 401: Bad credentials' >&2\nexit 1" if gh_fails else 'cat "$GH_PRS"'))
     (tmp_path / "prs.json").write_text(json.dumps(_PRS if prs is None else prs), encoding="utf-8")
     env = {
+        # The script dates the release in its local zone, and the test reads today's date in UTC: pinned here, the
+        # two agree on any machine, with or without pytest-django, whose loading of hc.settings sets the test
+        # process's TZ to its TIME_ZONE.
+        "TZ": "UTC",
         "PATH": f"{bin_}:/usr/bin:/bin",
         "HOME": str(tmp_path),
         "GH_ARGS": str(tmp_path / "gh.args"),
@@ -156,9 +160,9 @@ def _written(done: subprocess.CompletedProcess[str]) -> Path:
 def test_the_list_names_the_repository_and_keeps_the_prs_merged_after_the_last_tag(tmp_path):
     out = None
     try:
-        before = dt.datetime.now().astimezone().date().isoformat()
+        before = dt.datetime.now(dt.UTC).date().isoformat()
         done, gh_args = _prepare(tmp_path, tagged=True)
-        after = dt.datetime.now().astimezone().date().isoformat()
+        after = dt.datetime.now(dt.UTC).date().isoformat()
         assert done.returncode == 0, done.stderr
         assert gh_args.strip() == _GH_ARGS.format(limit=_limit()), "the list names zhaow-de/healthchecks, never the remotes' pick"
         out = _written(done)
