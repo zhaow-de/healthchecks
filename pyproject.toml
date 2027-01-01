@@ -30,7 +30,7 @@ uwsgi = ["uwsgi"]
 dev = [
     "markdown==3.11.4",
     "pre-commit==4.7.0",
-    "pygments==2.21.0",
+    "pygments==2.21.1",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "pytest-django==4.14.0",
