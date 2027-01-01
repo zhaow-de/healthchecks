@@ -1,4 +1,5 @@
 import json
+import warnings
 from hashlib import sha256
 
 from cryptography.hazmat.primitives import hashes
@@ -32,8 +33,10 @@ class SoftwareAuthenticator:
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.rp_id_hash = sha256(RP_ID.encode()).digest()
 
-    def register(self, challenge: str) -> str:
-        client_data = CollectedClientData.create("webauthn.create", challenge, ORIGIN)
+    def register(self, challenge: str, top_origin: str | None = None) -> str:
+        client_data = CollectedClientData.create(
+            "webauthn.create", challenge, ORIGIN, cross_origin=top_origin is not None, top_origin=top_origin
+        )
         public_key = ES256.from_cryptography_key(self.key.public_key())
         credential = AttestedCredentialData.create(b"\x00" * 16, CREDENTIAL_ID, public_key)
         flags = AuthenticatorData.FLAG.UP | AuthenticatorData.FLAG.AT
@@ -47,8 +50,10 @@ class SoftwareAuthenticator:
         )
         return json.dumps(dict(response))
 
-    def sign(self, challenge: str, key: ec.EllipticCurvePrivateKey | None = None) -> str:
-        client_data = CollectedClientData.create("webauthn.get", challenge, ORIGIN)
+    def sign(self, challenge: str, key: ec.EllipticCurvePrivateKey | None = None, top_origin: str | None = None) -> str:
+        client_data = CollectedClientData.create(
+            "webauthn.get", challenge, ORIGIN, cross_origin=top_origin is not None, top_origin=top_origin
+        )
         auth_data = AuthenticatorData.create(self.rp_id_hash, AuthenticatorData.FLAG.UP, 1)
         signer = key or self.key
         signature = signer.sign(bytes(auth_data) + client_data.hash, ec.ECDSA(hashes.SHA256()))
@@ -116,6 +121,14 @@ class WebAuthnTestCase(SimpleTestCase):
         with self.assertRaisesMessage(ValueError, "Wrong challenge in response."):
             helper.verify(state, response_json)
 
+    def test_create_helper_rejects_cross_origin_response(self) -> None:
+        helper = CreateHelper(RP_ID, [])
+        options, state = helper.prepare("alice@example.org")
+        response_json = self.authenticator.register(options["publicKey"]["challenge"], top_origin="https://evil.example")
+
+        with self.assertRaisesMessage(ValueError, "Invalid top origin in CollectedClientData."):
+            helper.verify(state, response_json)
+
     def test_get_helper_accepts_valid_signature(self) -> None:
         helper = GetHelper(RP_ID, [self._register()])
         options, state = helper.prepare()
@@ -130,3 +143,19 @@ class WebAuthnTestCase(SimpleTestCase):
         other_key = ec.generate_private_key(ec.SECP256R1())
         response_json = self.authenticator.sign(options["publicKey"]["challenge"], key=other_key)
         self.assertFalse(helper.verify(state, response_json))
+
+    def test_get_helper_rejects_cross_origin_response(self) -> None:
+        helper = GetHelper(RP_ID, [self._register()])
+        options, state = helper.prepare()
+
+        response_json = self.authenticator.sign(options["publicKey"]["challenge"], top_origin="https://evil.example")
+        self.assertFalse(helper.verify(state, response_json))
+
+    def test_helpers_make_no_deprecated_fido2_calls(self) -> None:
+        # fido2 3.0 refuses, or answers differently, each call its 2.x warns about
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            GetHelper(RP_ID, [self._register()]).prepare()
+
+        deprecations = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
+        self.assertEqual(deprecations, [])
