@@ -152,7 +152,6 @@ class WebAuthnTestCase(SimpleTestCase):
         self.assertFalse(helper.verify(state, response_json))
 
     def test_helpers_make_no_deprecated_fido2_calls(self) -> None:
-        # fido2 3.0 refuses, or answers differently, each call its 2.x warns about
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             GetHelper(RP_ID, [self._register()]).prepare()
